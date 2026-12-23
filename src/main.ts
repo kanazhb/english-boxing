@@ -144,6 +144,12 @@ async function populateCameraPicker(): Promise<void> {
   if (!wrap || !select) return;
   const cameras = await vision.listCameras();
   if (cameras.length < 2) return;
+  // Do not rebuild the list while the player is using the dropdown, and
+  // skip rebuilds when nothing changed (devicechange can fire often).
+  if (document.activeElement === select) return;
+  const signature = cameras.map((c) => c.deviceId).join("|") + "#" + vision.deviceId;
+  if (select.dataset.signature === signature && !wrap.hidden) return;
+  select.dataset.signature = signature;
   const current = vision.deviceId || cameras[0].deviceId;
   select.innerHTML = cameras
     .map((c, i) => `<option value="${escapeHtml(c.deviceId)}" ${c.deviceId === current ? "selected" : ""}>${escapeHtml(c.label || `摄像头 ${i + 1}`)}</option>`)
