@@ -73,6 +73,12 @@ npm run dev
 部署完成后把 Netlify 给的链接发给别人即可游玩；摄像头模式需要 HTTPS，
 Netlify 默认就是 HTTPS。
 
+## 给 AI 助手
+
+用 Muse、Codex 等 AI 编程助手打开本仓库时，它会自动读
+[AGENTS.md](AGENTS.md)：里面有项目结构、关键约定、改单词流程和已知坑，
+照着做即可接手维护。
+
 ## 许可证
 
 MIT。原项目 © dinamika-games，见 [LICENSE](LICENSE)。
