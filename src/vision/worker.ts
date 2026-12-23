@@ -130,12 +130,21 @@ let pixels = new Uint8ClampedArray(0);
 /** The pixels of the camera frame as RGBA: from a VideoFrame straight out of its memory, else through a canvas. */
 async function readFrame(image: VideoFrame | ImageBitmap, timestamp: number): Promise<Frame> {
   if (typeof VideoFrame !== "undefined" && image instanceof VideoFrame) {
-    const width = image.displayWidth;
-    const height = image.displayHeight;
+    // NOTE: Some cameras (e.g. GoPro in webcam mode) hand over a larger coded frame
+    // (e.g. 1920x1080 NV12) whose visible rectangle is the cropped picture; copyTo
+    // needs room for the visible rectangle, not for the smaller display size the
+    // track reports. Read what the frame really holds, so the copy never overflows.
+    const rect = image.visibleRect;
+    const width = rect ? Math.round(rect.width) : image.displayWidth;
+    const height = rect ? Math.round(rect.height) : image.displayHeight;
     if (pixels.length !== width * height * 4) {
       pixels = new Uint8ClampedArray(width * height * 4);
     }
-    await image.copyTo(pixels, { format: "RGBA", colorSpace: "srgb" });
+    await image.copyTo(pixels, {
+      ...(rect ? { rect: { x: rect.x, y: rect.y, width, height } } : {}),
+      format: "RGBA",
+      colorSpace: "srgb",
+    });
     return { rgba: pixels, width, height, timestamp };
   }
   const bitmap = image as ImageBitmap;
