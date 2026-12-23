@@ -143,7 +143,19 @@ async function populateCameraPicker(): Promise<void> {
   const select = document.querySelector<HTMLSelectElement>("#camera-select");
   if (!wrap || !select) return;
   const cameras = await vision.listCameras();
-  if (cameras.length < 2) return;
+  if (cameras.length < 2) {
+    // Before camera permission is granted the browser may report only one
+    // device; keep retrying for a few seconds until the full list appears.
+    const tries = Number(select.dataset.tries ?? 0);
+    if (tries < 12) {
+      select.dataset.tries = String(tries + 1);
+      window.setTimeout(() => {
+        if (document.querySelector("#camera-select")) void populateCameraPicker();
+      }, 700);
+    }
+    return;
+  }
+  select.dataset.tries = "0";
   // Do not rebuild the list while the player is using the dropdown, and
   // skip rebuilds when nothing changed (devicechange can fire often).
   if (document.activeElement === select) return;
