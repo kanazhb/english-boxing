@@ -149,6 +149,11 @@ async function populateCameraPicker(): Promise<void> {
     .map((c, i) => `<option value="${escapeHtml(c.deviceId)}" ${c.deviceId === current ? "selected" : ""}>${escapeHtml(c.label || `摄像头 ${i + 1}`)}</option>`)
     .join("");
   wrap.hidden = false;
+  // Cameras can appear later (e.g. iPhone Continuity Camera waking up):
+  // refresh the list whenever the set of devices changes.
+  navigator.mediaDevices.ondevicechange = () => {
+    if (document.querySelector("#camera-select")) void populateCameraPicker();
+  };
   select.onchange = () => {
     void vision.switchCamera(select.value).then(() => populateCameraPicker());
   };
