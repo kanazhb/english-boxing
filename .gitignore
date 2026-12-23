@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tsbuildinfo
+public/ort/
+public/audio/
+src/images/levels.webp
+public/models/**/*.onnx
