@@ -55,7 +55,7 @@
 - `src/game/fight.ts` — 战斗流程、HUD、发音播放（点单词重听）
 - `src/game/arena.ts` / `boxer.ts` / `characters.ts` — three.js 场景与拳手
 - `src/game/audio.ts` — WebAudio 合成音效（出拳/铃声/欢呼，M 键静音）
-- `src/vision/` — 摄像头姿态识别（worker + ONNX 模型推理）
+- `src/vision/` — 摄像头姿态识别（worker + ONNX 模型推理）；`client.ts` 含摄像头选择器逻辑（多摄像头时选关页出现下拉框，选择记在 localStorage `english-boxing-camera`，设备消失自动回退默认）
 - `src/main.ts` — 菜单、选关、模式选择（摄像头/键盘/点击）
 - `src/storage.ts` — localStorage 存档
 - `scripts/prepare-assets.mjs` — 解包音频 + 下载模型（构建前必跑）

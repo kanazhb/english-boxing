@@ -44,21 +44,48 @@ export class VisionClient {
     this.video.playsInline = true;
   }
 
+  /** The chosen camera (deviceId), remembered across visits; "" = browser default. */
+  deviceId: string = localStorage.getItem("english-boxing-camera") ?? "";
+
+  /** All cameras the browser can see. Labels appear after permission is granted. */
+  async listCameras(): Promise<MediaDeviceInfo[]> {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      return devices.filter((d) => d.kind === "videoinput");
+    } catch {
+      return [];
+    }
+  }
+
+  /** Switch to another camera and remember the choice. */
+  async switchCamera(deviceId: string): Promise<void> {
+    this.deviceId = deviceId;
+    localStorage.setItem("english-boxing-camera", deviceId);
+    this.stop();
+    this.state = "off";
+    await this.start();
+  }
+
   async start(): Promise<void> {
     if (this.state === "starting" || this.state === "running") {
       return;
     }
-    this.setState("starting", "Asking for the camera…");
+    this.setState("starting", "正在打开摄像头…");
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user", frameRate: { ideal: 30 } },
+        video: {
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 30 },
+          ...(this.deviceId ? { deviceId: { exact: this.deviceId } } : { facingMode: "user" }),
+        },
         audio: false,
       });
       this.video.srcObject = this.stream;
       await this.video.play();
       this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
       this.worker.onmessage = (event: MessageEvent<FromWorker>) => this.receive(event.data);
-      this.worker.onerror = (event) => this.setState("failed", `The vision failed: ${event.message}`);
+      this.worker.onerror = (event) => this.setState("failed", `识别引擎出错：${event.message}`);
       this.send({ type: "init", base: new URL(".", document.baseURI).href, origin: performance.timeOrigin });
       if (this.pointingOn) {
         this.send({ type: "pointing", on: true });
@@ -74,8 +101,18 @@ export class VisionClient {
         this.loop();
       }
     } catch (error) {
+      // The remembered camera may be gone (e.g. the iPhone disconnected):
+      // forget it and fall back to the browser default once.
+      if (this.deviceId) {
+        this.deviceId = "";
+        localStorage.removeItem("english-boxing-camera");
+        this.stop();
+        this.state = "off";
+        await this.start();
+        return;
+      }
       this.stop();
-      this.setState("failed", error instanceof Error ? `No camera: ${error.message}` : "No camera.");
+      this.setState("failed", error instanceof Error ? `摄像头打不开：${error.message}` : "摄像头打不开。");
     }
   }
 

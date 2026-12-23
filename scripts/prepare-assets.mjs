@@ -25,6 +25,7 @@ for (const [path, b64] of Object.entries(pack)) {
 console.log(`assets-pack: ${unpacked} files unpacked, ${Object.keys(pack).length - unpacked} already present`);
 
 const MODELS = [
+  "test/data/astronaut_640x480.png",
   "public/models/rtmo/rtmo_t_body7_416x416.onnx",
   "public/models/rtmpose/rtmpose_t_body7_256x192.onnx",
   "public/models/yolox/yolox_n_body_head_hand_Nx3xHxW.onnx",
@@ -34,7 +35,7 @@ const BASE =
 
 for (const path of MODELS) {
   const target = join(root, path);
-  if (existsSync(target) && statSync(target).size > 100000) {
+  if (existsSync(target) && statSync(target).size > 1000) {
     console.log(`model present: ${path}`);
     continue;
   }

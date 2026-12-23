@@ -1103,3 +1103,14 @@ body.camera-behind .pause {
     bottom: 30vh;
   }
 }
+
+.camera-picker {
+  margin: 0.4rem 0 0.8rem;
+  font-size: 0.95rem;
+}
+.camera-picker select {
+  font: inherit;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.5rem;
+  max-width: 90vw;
+}
