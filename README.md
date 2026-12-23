@@ -26,6 +26,45 @@ npm run dev
 发音 MP3 与关卡图以 base64 打包在 `assets-pack-*.json` 里，摄像头模型（ONNX）
 构建时从原仓库下载，所以仓库里没有直接存放这些二进制文件。
 
+## 修改单词内容（换词、加词、改关卡）
+
+题库只有一个文件：[`src/kana/data.ts`](src/kana/data.ts)。里面的 `TRACKS`
+就是两条轨道（`hiragana` = 常用基础，`katakana` = 进阶常用，id 沿用原项目
+不用改），每条轨道 9 关，每关一行：
+
+```ts
+{ title: "日常动作", pairs: [["open", "打开"], ["close", "关闭"], /* …共 20 个… */] },
+```
+
+`pairs` 里每项是 `["英文单词", "中文意思"]`。改单词就是改这里：
+
+1. **换词/改意思**：直接改对应的 `["单词", "意思"]`。中文意思尽量短
+   （2–4 个字），太长在拳头选项上会挤；同一轨道内意思不要重复，
+   否则会出现两个一样意思的选项。
+2. **加关卡**：在轨道数组里照格式加一行（`title` 是关卡名，`pairs`
+   放 20 个词；数量可以增减，但每关至少 4 个词，选项才够凑）。
+   关卡数变了不用改别处，选关界面和解锁逻辑会自动适配。
+3. **生成新词发音**（重要）：发音是预生成的 MP3，换了词必须重新生成，
+   否则新词会退回浏览器合成声音。装好 edge-tts 后运行，它只生成缺的词：
+
+   ```bash
+   pip install edge-tts
+   python3 scripts/generate-audio.py   # 生成 public/audio/<单词>.mp3
+   node scripts/pack-assets.mjs        # 把音频重新打包进 assets-pack-*.json
+   ```
+
+   想换声音（男声/英式）改 `scripts/generate-audio.py` 里的 `VOICE`
+   （如 `en-US-GuyNeural`、`en-GB-SoniaNeural`），删掉 `public/audio`
+   后重新运行上面两步即可全量重生成。
+4. **验证**：`npm test && npm run build`，再 `npm run dev` 打开玩一关，
+   确认新词显示、发音、选项都正常。
+5. **发布**：把改动推到你自己的 GitHub 仓库；如果连了 Netlify，
+   它会自动重新构建部署（构建时 `scripts/prepare-assets.mjs` 会解包
+   音频并下载摄像头模型，无需手动处理）。
+
+注意：玩家的关卡进度存在浏览器本地（localStorage），改了关卡数量或顺序后，
+老玩家的解锁进度可能和新关卡对不上，属正常现象，清掉浏览器站点数据即可重开。
+
 ## 部署（Netlify）
 
 仓库已带 `netlify.toml`：Netlify 连上本仓库后会自动执行
