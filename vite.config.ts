@@ -9,8 +9,9 @@ const isolation = {
 
 export default defineConfig({
   base: "./",
-  server: { headers: isolation },
-  preview: { headers: isolation },
+  // NOTE: Listen on all interfaces and allow the publishing proxy host, so the app can be served behind a shared link.
+  server: { host: "0.0.0.0", allowedHosts: true, headers: isolation },
+  preview: { host: "0.0.0.0", allowedHosts: true, headers: isolation },
   worker: { format: "es" },
   optimizeDeps: { exclude: ["onnxruntime-web"] },
   build: { target: "es2022", chunkSizeWarningLimit: 2000 },

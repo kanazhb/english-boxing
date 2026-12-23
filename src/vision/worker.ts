@@ -13,14 +13,17 @@ import { MoveClassifier, type MoveDescription } from "./moveClassifier";
 import { pickPlayer, poseNumbers, type Frame, type Pose } from "./pose";
 import { RTMO_INPUT_SIZE, rtmoDecode, rtmoPreprocess } from "./rtmo";
 import { RTMPOSE_HEIGHT, RTMPOSE_WIDTH, RtmPoseTracker } from "./rtmpose";
+import { UppercutDetector } from "./uppercut";
 import { YOLOX_HEIGHT, YOLOX_WIDTH, YoloxClass, yoloxDecode, yoloxPreprocess } from "./yolox";
-import type { FromWorker, ToWorker } from "./protocol";
+import type { FromWorker, ToWorker, VisionMove } from "./protocol";
 
 declare const self: DedicatedWorkerGlobalScope;
 
 let rtmo: ort.InferenceSession | null = null;
 let tracker: RtmPoseTracker | null = null;
 let classifier: MoveClassifier | null = null;
+// NOTE: The trained classifier rates this player's uppercuts well below the firing threshold; the fist driving up in the key points is a clear sign of one.
+const uppercuts = new UppercutDetector();
 let canvas: OffscreenCanvas | null = null;
 let context: OffscreenCanvasRenderingContext2D | null = null;
 let yolox: ort.InferenceSession | null = null;
@@ -157,6 +160,25 @@ async function readFrame(image: VideoFrame | ImageBitmap, timestamp: number): Pr
   return { rgba: data.data, width: data.width, height: data.height, timestamp };
 }
 
+/** The four answer punches, whose live probabilities the pose test shows. */
+const PUNCHES = ["hook_left", "hook_right", "uppercut_left", "uppercut_right"];
+
+/** The classifier's punches on each side, which the uppercut detector overrules while it fires on that side. */
+const LEFT_PUNCHES = new Set(["straight_left", "hook_left", "uppercut_left"]);
+const RIGHT_PUNCHES = new Set(["straight_right", "hook_right", "uppercut_right"]);
+
+/** The classifier's probability of each of the four punches right now, with the uppercut detector's own. */
+function punchScores(model: MoveClassifier, rule: { left: number; right: number }): Record<string, number> {
+  const scores: Record<string, number> = {};
+  for (const name of PUNCHES) {
+    const c = model.classes.indexOf(name);
+    scores[name] = c >= 0 ? model.probabilities[c] : 0;
+  }
+  scores.uppercut_left = Math.max(scores.uppercut_left, rule.left);
+  scores.uppercut_right = Math.max(scores.uppercut_right, rule.right);
+  return scores;
+}
+
 async function processFrame(image: VideoFrame | ImageBitmap, timestamp: number): Promise<void> {
   const started = performance.now();
   let frame: Frame;
@@ -175,6 +197,8 @@ async function processFrame(image: VideoFrame | ImageBitmap, timestamp: number):
       height: frame.height,
       keypoints: null,
       moves: [],
+      scores: null,
+      uppercut: null,
       heads,
       hands,
       milliseconds: performance.now() - started,
@@ -196,13 +220,25 @@ async function processFrame(image: VideoFrame | ImageBitmap, timestamp: number):
     }
   }
 
-  let moves: { time: number; name: string; probability: number }[] = [];
+  let moves: VisionMove[] = [];
   if (found) {
     if (pose === null) {
       classifier!.reset();
+      uppercuts.reset();
     } else {
-      moves = classifier!.observe(timestamp, poseNumbers(pose, numbers));
+      const values = poseNumbers(pose, numbers);
+      const detected = uppercuts.observe(timestamp, values);
+      const classified = classifier!.observe(timestamp, values).map((m) => ({ ...m, source: "model" as const }));
+      // NOTE: While an uppercut fires on a side, the classifier's strikes on that same side would only be guesses at the same motion.
+      const holdLeft = uppercuts.holds("left");
+      const holdRight = uppercuts.holds("right");
+      moves = [
+        ...detected,
+        ...classified.filter((m) => !(holdLeft && LEFT_PUNCHES.has(m.name)) && !(holdRight && RIGHT_PUNCHES.has(m.name))),
+      ];
     }
+  } else {
+    uppercuts.reset();
   }
 
   post({
@@ -212,6 +248,8 @@ async function processFrame(image: VideoFrame | ImageBitmap, timestamp: number):
     height: frame.height,
     keypoints: pose === null ? null : pose.keypoints.flatMap((k) => [k.x, k.y, k.score]),
     moves,
+    scores: pose === null ? null : punchScores(classifier!, uppercuts.probabilities),
+    uppercut: pose === null ? null : uppercuts.readings,
     heads: null,
     hands: null,
     milliseconds: performance.now() - started,
@@ -277,11 +315,13 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
       post({ type: "want" });
     } else if (message.type === "reset") {
       classifier?.reset();
+      uppercuts.reset();
     } else if (message.type === "pointing") {
       pointing = message.on;
       // NOTE: The player moved meanwhile: find them afresh when the fight starts.
       tracker?.lose();
       classifier?.reset();
+      uppercuts.reset();
     }
   } catch (error) {
     post({ type: "error", text: error instanceof Error ? error.message : String(error) });

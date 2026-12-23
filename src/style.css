@@ -1114,3 +1114,233 @@ body.camera-behind .pause {
   border-radius: 0.5rem;
   max-width: 90vw;
 }
+
+/* ---------------------------------------------------------------- the pose test */
+
+.panel-screen.pose-test {
+  width: min(64em, 96vw);
+  font-size: clamp(16px, 2.6vh, 28px);
+}
+
+.pose-test h2 {
+  font-size: 1.5em;
+  margin-bottom: 0.3em;
+}
+
+.pose-test .how {
+  font-size: 0.72em;
+  margin: 0 0 0.4em;
+}
+
+.pose-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8em;
+  margin: 1em 0 0.8em;
+}
+
+.pose-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  column-gap: 0.6em;
+  row-gap: 0.3em;
+  padding: 0.8em 0.9em;
+  border-radius: 0.9em;
+  border: 3px solid rgba(255, 255, 255, 0.22);
+  background: rgba(8, 10, 24, 0.82);
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.pose-card .glove {
+  grid-row: 1 / span 2;
+  position: relative;
+  width: clamp(2.6rem, 6vh, 4rem);
+  aspect-ratio: 1;
+  border-radius: 50% 50% 45% 45%;
+  background: radial-gradient(circle at 35% 30%, #ff8a9c, var(--red) 55%, #7a0018);
+  box-shadow: inset -4px -6px 0 rgba(0, 0, 0, 0.25), 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.pose-card .glove::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+
+.pose-card .glove.hook.l::after {
+  content: "↷";
+}
+
+.pose-card .glove.hook.r::after {
+  content: "↶";
+}
+
+.pose-card .glove.upper::after {
+  content: "⤒";
+}
+
+.pose-card .punch {
+  font-family: var(--display);
+  font-size: clamp(0.85rem, 2.2vh, 1.2rem);
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.pose-card .count {
+  font-size: 0.7em;
+  opacity: 0.85;
+}
+
+.pose-card .count b {
+  font-family: var(--display);
+  font-size: 1.4em;
+  color: #fff;
+}
+
+.pose-card .prob {
+  position: relative;
+  grid-column: 1 / span 2;
+  height: 0.55em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+/* NOTE: The classifier fires from this mark on. */
+.pose-card .prob::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.pose-card .prob-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2f6bff, #7df9ff);
+  transition: width 0.08s linear;
+}
+
+.pose-card .prob-text {
+  grid-column: 1 / span 2;
+  font-family: var(--display);
+  font-size: 0.65em;
+  opacity: 0.75;
+  text-align: right;
+}
+
+.pose-card.ready {
+  border-color: rgba(255, 210, 63, 0.75);
+}
+
+.pose-card.ready .prob-fill {
+  background: linear-gradient(90deg, var(--gold), #ff7a00);
+}
+
+.pose-card.hit {
+  border-color: var(--green);
+  background: rgba(20, 140, 80, 0.88);
+  transform: scale(1.04);
+  box-shadow: 0 0 24px rgba(46, 229, 157, 0.65);
+}
+
+.pose-card.hit .punch {
+  color: #fff;
+}
+
+.pose-last {
+  min-height: 1.8em;
+  margin: 0.4em 0 0.2em;
+  font-family: var(--display);
+  font-size: clamp(0.95rem, 2.6vh, 1.4rem);
+  letter-spacing: 0.04em;
+  color: #cfd6ef;
+}
+
+.pose-last[data-kind="hit"] {
+  color: var(--green);
+}
+
+.pose-last[data-kind="other"] {
+  color: #ffb74d;
+}
+
+.pose-debug {
+  min-height: 1.3em;
+  margin: 0 0 0.1em;
+  font-size: 0.66em;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+  color: #9fe8ff;
+  white-space: normal;
+}
+
+.pose-test .pose-actions {
+  flex-direction: row;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  margin: 0.4em 0 0;
+}
+
+.pose-test .pose-actions button {
+  min-width: 9em;
+  padding: 0.7em 1.2em;
+  font-size: 0.85em;
+}
+
+.pose-test-row {
+  margin: 0.4em 0 0;
+  text-align: left;
+}
+
+.pose-test-row .pose-test-open {
+  font: inherit;
+  font-size: 0.85em;
+  padding: 0.45em 0.9em;
+  border-radius: 0.5em;
+  border: 2px solid rgba(125, 249, 255, 0.5);
+  background: rgba(8, 10, 24, 0.8);
+  color: #7df9ff;
+  font-weight: 700;
+}
+
+.pose-test-row .pose-test-open:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+/* NOTE: The pose test shows the camera (with the skeleton) behind the cards. */
+body.camera-behind.pose-test-open #screen {
+  background: rgba(5, 6, 15, 0.18);
+}
+
+body.pose-test-open #camera-panel.full {
+  opacity: 0.9;
+}
+
+body.pose-test-open .panel-screen.pose-test {
+  background: rgba(8, 10, 24, 0.72);
+}
+
+@media (max-width: 800px) {
+  .pose-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

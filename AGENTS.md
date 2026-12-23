@@ -53,9 +53,10 @@
 - `src/kana/data.ts` — 题库（两轨道、18 关、360 词）与干扰项逻辑
 - `src/kana/quiz.ts` — 出题、拳法标签（左摆拳/右摆拳/左上勾拳/右上勾拳）
 - `src/game/fight.ts` — 战斗流程、HUD、发音播放（点单词重听）
+- `src/game/poseTest.ts` — 姿势测试（标题页/选关页入口）：统计摄像头识别到的四种出拳次数与最近结果，`worker.ts` 的 `PoseMessage.scores` 提供实时概率
 - `src/game/arena.ts` / `boxer.ts` / `characters.ts` — three.js 场景与拳手
 - `src/game/audio.ts` — WebAudio 合成音效（出拳/铃声/欢呼，M 键静音）
-- `src/vision/` — 摄像头姿态识别（worker + ONNX 模型推理）；`client.ts` 含摄像头选择器逻辑（多摄像头时选关页出现下拉框，选择记在 localStorage `english-boxing-camera`，设备消失自动回退默认）
+- `src/vision/` — 摄像头姿态识别（worker + ONNX 模型推理）；`client.ts` 含摄像头选择器逻辑（多摄像头时选关页出现下拉框，选择记在 localStorage `english-boxing-camera`，设备消失自动回退默认）；`uppercut.ts` 对左右手分别按腕相对肩部的上升幅度/竖直度、是否过肩线、肘是否留在肩线下方且明显低于拳、且不过中线来补充判定上勾拳（模型对用户上勾拳概率偏低时触发，并仅短暂屏蔽该侧同侧拳法误报；摆拳因横向摆动、抬肘（肘升到肩线附近/拳贴肘）或过中线被排除）；另要求末段 0.1 秒内上升 ≥0.18 躯干（按时间插值），缓慢/小幅移动因速度不够不触发。`PoseMessage.uppercut` 每帧携带左右两侧规则的实时读数（起/顶/升/横/肘/垂/位/近与未满足的条件），姿势测试页底部实时显示两行，方便调阈值；判定条件或阈值改动后同步更新 `test/uppercut.test.ts`
 - `src/main.ts` — 菜单、选关、模式选择（摄像头/键盘/点击）
 - `src/storage.ts` — localStorage 存档
 - `scripts/prepare-assets.mjs` — 解包音频 + 下载模型（构建前必跑）

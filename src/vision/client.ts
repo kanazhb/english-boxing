@@ -12,6 +12,10 @@ export interface Move {
   time: number;
   name: string;
   probability: number;
+  /** Where the move came from, when known: the trained classifier ("model") or a rule on the key points ("rule"). */
+  source?: "model" | "rule";
+  /** What the rule read when it fired (for tuning on the pose test). */
+  detail?: string;
 }
 
 /** The clock of the vision and the game, in seconds. */

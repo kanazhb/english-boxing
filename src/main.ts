@@ -3,11 +3,12 @@
 
 import "./style.css";
 import { levelsOf, type Level, type Script } from "./kana/data";
-import { PUNCH_LABELS, type Punch } from "./kana/quiz";
+import { PUNCH_LABELS, PUNCHES, type Punch } from "./kana/quiz";
 import { Arena } from "./game/arena";
 import { Sound } from "./game/audio";
 import { OPPONENTS, PLAYER_LOOKS, opponentOf } from "./game/characters";
 import { Fight, escapeHtml, type FightResult } from "./game/fight";
+import { MOVE_NAMES, PoseTest } from "./game/poseTest";
 import { Sessions, recordWin, type Session } from "./storage";
 import { VisionClient, now, type Move } from "./vision/client";
 import { HandPointer, StickyTargets, type Point, type Reach } from "./vision/pointer";
@@ -22,11 +23,16 @@ const panel = document.getElementById("camera-panel") as HTMLCanvasElement;
 let session: Session | null = null;
 let fight: Fight | null = null;
 let lastMove: { move: Move; at: number } | null = null;
+/** The pose test screen, while it is open. */
+let poseTest: PoseTest | null = null;
+let poseTestFrom: "title" | "levels" = "title";
 
 const levelCache: Record<Script, Level[]> = { hiragana: levelsOf("hiragana"), katakana: levelsOf("katakana") };
 
 vision.onMove = (move) => {
-  lastMove = { move, at: now() };
+  const at = now();
+  lastMove = { move, at };
+  poseTest?.move(move, at);
   fight?.move(move);
 };
 vision.onStatus = () => {
@@ -51,6 +57,7 @@ const AUTO_NEXT_SECONDS = 15;
 /** Show a screen; with backdrop, over the picture of the arena instead of the 3D one. */
 function show(html: string, backdrop = false): void {
   clearInterval(autoNext);
+  document.body.classList.remove("pose-test-open");
   screen.innerHTML = html;
   screen.classList.add("visible");
   document.body.classList.toggle("backdrop", backdrop);
@@ -78,11 +85,13 @@ function titleScreen(): void {
       <div class="menu">
         ${last ? `<button class="primary continue">继续：${escapeHtml(last.name)}</button>` : ""}
         <button class="${last ? "" : "primary"} sessions">${last ? "存档" : "开始"}</button>
+        <button class="pose-test-open">🎯 姿势测试</button>
       </div>
       <p class="small">看英文单词，出拳选出正确的中文意思。摄像头画面只留在你自己的电脑上。</p>
     </div>`);
   on(".continue", "click", () => openSession(last!));
   on(".sessions", "click", () => sessionsScreen());
+  on(".pose-test-open", "click", () => openPoseTest("title"));
 }
 
 function sessionsScreen(): void {
@@ -220,6 +229,7 @@ function levelsScreen(): void {
           ? `站在离摄像头 2.5–3 米处，全身入画。用<b>左手</b>或<b>右手</b>打<b>摆拳</b>或<b>上勾拳</b>：每一拳选一个中文意思。 <span class="vision-status">${escapeHtml(visionText())}</span>`
           : "Q = 左摆拳，E = 右摆拳，A = 左上勾拳，D = 右上勾拳（也可以按 1–4，或直接点中文意思）。"
       } 当前每题时限 <b>${s.timing[s.input].limit.toFixed(1)} 秒</b>，会根据你的速度自动调整。</p>
+      ${s.input === "camera" ? `<p class="pose-test-row"><button class="pose-test-open">🎯 先测测姿势（看四个动作能不能被识别）</button></p>` : ""}
       ${s.input === "camera" ? `<p class="camera-picker" hidden><label>选择摄像头 <select id="camera-select"></select></label></p>` : ""}
       <div class="levels">${cards}</div>
       <button class="back">存档</button>
@@ -240,6 +250,7 @@ function levelsScreen(): void {
   if (s.input === "camera") {
     void populateCameraPicker();
   }
+  on(".pose-test-open", "click", () => openPoseTest("levels"));
   on(".level.open", "click", (el) => startFight(Number(el.dataset.index)));
   on(".back", "click", () => {
     vision.stop();
@@ -326,6 +337,156 @@ function endFight(index: number, result: FightResult): void {
     arena.opponent.resetPose();
     levelsScreen();
   });
+}
+
+// ---------------------------------------------------------------- the pose test
+
+// NOTE: A place to try the four punches before a fight: the camera runs, the
+// cards show what the move classifier recognises (and its live probability for
+// each punch), and each recognised punch is counted.
+
+function openPoseTest(from: "title" | "levels"): void {
+  poseTestFrom = from;
+  poseTestScreen();
+}
+
+/** Short names of the uppercut rule's checks, for its live reading on the pose test. */
+const UPPERCUT_CHECK_NAMES: Record<string, string> = {
+  low: "起点不够低",
+  high: "终点不够高",
+  rise: "上升不够",
+  straight: "横向偏得多",
+  across: "越过了中线",
+  elbow: "拳离肘太近",
+  elbowLow: "肘抬太高",
+  recent: "末段不够快",
+};
+
+function poseTestScreen(): void {
+  arena.setCamera("menu");
+  poseTest = new PoseTest();
+  void vision.start();
+  vision.reset();
+  const cards = PUNCHES.map(
+    (p) => `
+      <div class="pose-card ${p}" data-punch="${p}">
+        <span class="glove ${p.endsWith("left") ? "l" : "r"} ${p.startsWith("hook") ? "hook" : "upper"}"></span>
+        <span class="punch">${PUNCH_LABELS[p]}</span>
+        <span class="count"><b>0</b> 次</span>
+        <div class="prob"><div class="prob-fill"></div></div>
+        <span class="prob-text">0%</span>
+      </div>`,
+  ).join("");
+  show(`
+    <div class="panel-screen wide pose-test">
+      <h2>姿势测试</h2>
+      <p class="how">站在离摄像头 2.5–3 米处，全身入画。依次打 <b>左摆拳、右摆拳、左上勾拳、右上勾拳</b>：识别到的动作会点亮对应卡片并计数；进度条是模型此刻对每个动作的实时把握（过中线才会触发）。底部两行读数实时显示左右上勾拳规则的判定。 <span class="vision-status">${escapeHtml(visionText())}</span></p>
+      <div class="pose-cards">${cards}</div>
+      <p class="pose-last">站在镜头前，打一拳试试…</p>
+      <p class="pose-debug" data-side="left">左上勾拳规则读数：—</p>
+      <p class="pose-debug" data-side="right">右上勾拳规则读数：—</p>
+      <div class="menu pose-actions">
+        <button class="reset">重新计数</button>
+        <button class="back">返回</button>
+      </div>
+    </div>`);
+  document.body.classList.add("pose-test-open");
+  on(".pose-test .reset", "click", () => {
+    poseTest?.reset();
+    updatePoseTest();
+  });
+  on(".pose-test .back", "click", () => closePoseTest());
+  updatePoseTest();
+}
+
+function closePoseTest(): void {
+  document.body.classList.remove("pose-test-open");
+  poseTest = null;
+  if (poseTestFrom === "levels" && session !== null) {
+    levelsScreen();
+  } else {
+    vision.stop();
+    titleScreen();
+  }
+}
+
+/** Refresh the pose test cards from the vision state; called every frame while it is open. */
+function updatePoseTest(): void {
+  const test = poseTest;
+  const root = screen.querySelector<HTMLElement>(".pose-test");
+  if (test === null || root === null) {
+    return;
+  }
+  const t = now();
+  const scores = vision.latest?.scores ?? null;
+  for (const punch of PUNCHES) {
+    const card = root.querySelector<HTMLElement>(`.pose-card[data-punch="${punch}"]`);
+    if (card === null) {
+      continue;
+    }
+    const p = Math.max(0, Math.min(1, scores?.[punch] ?? 0));
+    const percent = Math.round(p * 100);
+    const text = `${percent}%`;
+    const probText = card.querySelector<HTMLElement>(".prob-text")!;
+    if (probText.textContent !== text) {
+      card.querySelector<HTMLElement>(".prob-fill")!.style.width = `${percent}%`;
+      probText.textContent = text;
+    }
+    card.classList.toggle("ready", p >= 0.5);
+    card.classList.toggle("hit", test.last !== null && test.last.punch === punch && t - test.last.at < 0.9);
+    const count = card.querySelector<HTMLElement>(".count b")!;
+    const countText = String(test.counts[punch]);
+    if (count.textContent !== countText) {
+      count.textContent = countText;
+    }
+  }
+  const status = root.querySelector<HTMLElement>(".vision-status");
+  if (status !== null) {
+    const text = visionText();
+    if (status.textContent !== text) {
+      status.textContent = text;
+    }
+  }
+  const last = root.querySelector<HTMLElement>(".pose-last");
+  if (last !== null) {
+    let text = "站在镜头前，打一拳试试…";
+    let kind = "";
+    if (test.last !== null && t - test.last.at < 8) {
+      const how = test.last.source === "rule" ? ` · 规则 ${test.last.detail ?? ""}`.trimEnd() : test.last.source === "model" ? " · 模型" : "";
+      text = `识别到：${PUNCH_LABELS[test.last.punch]}（概率 ${test.last.probability.toFixed(2)}${how}）`;
+      kind = "hit";
+    } else if (test.lastOther !== null && t - test.lastOther.at < 2.5) {
+      const name = MOVE_NAMES[test.lastOther.name] ?? test.lastOther.name.replace("_", " ").toUpperCase();
+      text = `检测到「${name}」——不是四个答题动作之一（不计入）`;
+      kind = "other";
+    } else if (vision.state === "running" && !vision.seesPlayer) {
+      text = "站到镜头前，全身入画（离摄像头约 2.5–3 米）";
+    }
+    if (last.textContent !== text) {
+      last.textContent = text;
+    }
+    last.dataset.kind = kind;
+  }
+  for (const side of ["left", "right"] as const) {
+    const debugEl = root.querySelector<HTMLElement>(`.pose-debug[data-side="${side}"]`);
+    if (debugEl === null) {
+      continue;
+    }
+    const label = side === "left" ? "左上勾拳" : "右上勾拳";
+    const r = vision.latest?.uppercut?.[side] ?? null;
+    let text: string;
+    if (vision.state !== "running") {
+      text = `${label}规则读数：摄像头未就绪`;
+    } else if (r === null) {
+      text = `${label}规则读数：—（看不到${side === "left" ? "左" : "右"}手腕，或还没站稳）`;
+    } else {
+      const miss = r.missing.length === 0 ? "达标" : `未过：${r.missing.map((m) => UPPERCUT_CHECK_NAMES[m] ?? m).join("、")}`;
+      text = `${label}读数：起${r.lowY.toFixed(2)} 顶${r.topY.toFixed(2)} 升${r.rise.toFixed(2)} 横${r.sideways.toFixed(2)} 肘${r.elbowGap.toFixed(2)} 垂${r.elbowY.toFixed(2)} 位${r.across.toFixed(2)} 近${r.recent.toFixed(2)} · ${miss}`;
+    }
+    if (debugEl.textContent !== text) {
+      debugEl.textContent = text;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- the camera panel
@@ -418,6 +579,10 @@ function drawPanel(): void {
   }
   g.restore();
 
+  // NOTE: In the pose test the cards below the camera carry the feedback; no big label across the picture.
+  if (screen.querySelector(".pose-test") !== null) {
+    return;
+  }
   let label = vision.pointing ? (point !== null ? "指着呢" : "举起手") : "准备好了";
   let color = "#ffffff";
   if (vision.state !== "running") {
@@ -479,7 +644,8 @@ function clickTargets(): HTMLElement[] {
 
 function updatePointing(dt: number): void {
   pointer.aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const dialog = fight === null ? screen.classList.contains("visible") : fight.paused;
+  // NOTE: In the pose test the player boxes at the camera, they do not point at buttons.
+  const dialog = fight === null ? screen.classList.contains("visible") && screen.querySelector(".pose-test") === null : fight.paused;
   vision.setPointing(vision.state !== "off" && dialog);
   const message = vision.latest;
   if (!vision.pointing) {
@@ -533,6 +699,9 @@ function frame(time: number): void {
   }
   updatePointing(dt);
   drawPanel();
+  if (poseTest !== null) {
+    updatePoseTest();
+  }
   statusTimer += dt;
   if (statusTimer > 0.5) {
     statusTimer = 0;
@@ -544,7 +713,9 @@ requestAnimationFrame(frame);
 
 window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && fight === null && screen.classList.contains("visible")) {
-    if (screen.querySelector(".levels")) {
+    if (screen.querySelector(".pose-test")) {
+      closePoseTest();
+    } else if (screen.querySelector(".levels")) {
       vision.stop();
       sessionsScreen();
     } else if (screen.querySelector(".session-list")) {
